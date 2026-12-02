@@ -1,0 +1,117 @@
+#+SETUPFILE: config.org
+#+TITLE: DisplayPort Physical Layer: High-Speed Signal Recovery and Electromagnetic Emissions
+
+#+BEGIN_EXPORT latex
+\author{
+  \IEEEauthorblockN{Ariimia Katrina (Elias-Robert) BAJCSI}
+  \IEEEauthorblockA{
+    \textit{Transilvania University of Bra\c{s}ov}\\
+    Bra\c{s}ov, Romania\\
+    elias.bajcsi@student.unitbv.ro\\
+    ORCID: 0009-0004-7182-0097
+  }
+}
+\maketitle
+#+END_EXPORT
+
+#+BEGIN_abstract
+DisplayPort (DP) and embedded DisplayPort (eDP) carry video over fixed-rate serial lanes with no clock wire, and use scrambling and 8b/10b coding to keep the link DC-balanced and its radiated spectrum flat. That design has two consequences. The receiver must recover the bit clock from the data itself, across a lossy channel, and the noise-like emissions were long taken to make eavesdropping impractical. This paper compares works that approach the link from two sides, as in two CMOS receivers that drop either the link-training sequence (40 nm, 1.03 pJ/bit/lane at 5.4 Gb/s) or the reference clock (28 nm, 2.24 pJ/bit and 1.49 \mu{}s lock time at 8.1 Gb/s), a spectrum-analyzer study of DP emissions, and a software-defined-radio attack that reads text and grayscale images from 8 m away. The two receivers cannot be ranked against each other, because scope, process, data rate and even the definition of frequency offset differ. On the emissions side, scrambling hides the signal from simple demodulation but not from an attacker who correlates the recording with the predictable, zero-filled blanking intervals. Scrambling should therefore be treated as an EMC measure, not as protection for the displayed content.
+#+END_abstract
+
+#+BEGIN_IEEEkeywords
+DisplayPort, clock and data recovery, electromagnetic emissions, TEMPEST, signal integrity, 8b/10b encoding
+#+END_IEEEkeywords
+
+* Introduction
+Compared with HDMI, DP supports multi-screen setups and higher refresh rates, which is how Ge et al. justify working on DP receivers \cite{10762342}. Its embedded variant, eDP, replaces the LVDS link between a laptop's graphics controller and its panel, since LVDS has too low a data rate and too many wires for 8K-class screens \cite{11050976}.
+
+Neither DP nor eDP sends a clock. Each lane runs at one of a handful of fixed bitrates, unrelated to the pixel clock, so the receiver has to pull timing out of the data after it has crossed a lossy channel. One of the designs reviewed below is built for 14 dB of loss at 5.4 Gb/s \cite{10762342}.
+
+The same fast switching also radiates, as DP scrambles its data with a linear-feedback shift register (LFSR), partly to flatten the radiated spectrum, and one side effect is that the classic TEMPEST trick, AM-demodulating a quiet band and rasterizing the output, yields only noise \cite{11352973}. A 2019 study called DP the safest interface for electromagnetic security \cite{8872097}, and a 2016 Dutch guidance document for voting machines judged an attack far more difficult and probably impractical, both as reported in \cite{11352973}.
+
+Receiver design and emissions security are normally written up by different communities. They describe the same signal from opposite ends, but they also measure success differently (pJ/bit and lock time on one side, signal-to-noise ratio and image quality on the other), and much of the discussion is about what those measures do and do not show. Section II describes the on-wire format, Section III compares the two receivers, Section IV the two emissions studies, Section V what they imply together, and Section VI concludes.
+
+# TODO(you): one or two sentences in your own words on why this topic.
+
+* The On-Wire Format
+A DP link has one, two or four differential lanes in the main link, a bidirectional 1 Mb/s auxiliary channel for configuration, and a hot-plug-detect line \cite{10349426}. Supported lane bitrates are restricted to discrete values, starting at 1.62 and 2.7 Gb/s and extending to 5.4, 8.1, 10, 13.5 and 20 Gb/s in later versions of the standard \cite{11352973}.
+
+Since the link rate is fixed, the transmitter selects the lowest supported bitrate that accommodates the video mode and pads the remaining capacity with zero bytes grouped into transfer units of 32 to 64 bytes. Blanking intervals are padded with zero bytes in the same manner, which leaves a substantial portion of the transmitted byte stream predictable. Because the average number of bytes per video line is generally non-integer (2188.06 for a 1920\times{}1200 mode at 59.95 Hz over four 1.62 Gb/s lanes), line lengths alternate between 2188 and 2189 bytes \cite{11352973}.
+
+Two coding stages follow. Data bytes are first XORed with the output of a 16-bit maximum-length LFSR, whereas control symbols pass unscrambled while still advancing the shift register. The pseudo-random sequence repeats every 65,535 bytes, and every 512th line resets the register via a scrambler-reset symbol that replaces the blanking-start symbol. The resulting stream is then 8b/10b encoded, matching the line code used in Gigabit Ethernet and PCI-Express 2.0 to enforce transition density and DC balance across AC-coupled lanes, with a one-bit running disparity state selecting between complementary symbol encodings \cite{11352973}.
+
+* Receivers and Clock Recovery
+A DP receiver compensates for channel insertion loss, cancels internal analog DC offsets, and recovers the bit clock from incoming transitions. The two reviewed studies address different subsets of this chain. Ge et al. implement a complete receiver in 40 nm CMOS comprising a two-stage continuous-time linear equalizer (CTLE), a three-tap edge decision-feedback equalizer (DFE), and a PLL-based clock and data recovery (CDR) loop verified across 14 dB of channel loss at 5.4 Gb/s \cite{10762342}, whereas Lee and Lee report a standalone CDR circuit \cite{11050976}.
+
+** Equalization and offset
+A primary circuit design challenge in Ge et al. lies in managing DC offset across the front end \cite{10762342}. Because the continuous-time linear equalizer (CTLE) maintains low-frequency gain above 0 dB to preserve signal swing, it cannot reject its own input-referred offset as an AC-coupled stage would. To suppress this drift, the authors low-pass filter the second-stage differential output and feed it back to the first-stage output via an operational transconductance amplifier. Common-mode feedback is included in the first stage to prevent the injected correction current from shifting the output common-mode level and disturbing the second-stage operating point. Residual slicer offset is calibrated once at start-up by shorting the differential inputs and trimming a tail current source until thermal noise toggles the latched output evenly. Unlike prior adaptive compensation schemes that shift the output common mode, this topology preserves bias stability in resistive-load CTLE stages \cite{10762342}.
+
+** Getting a clock
+Standard DP initialization transmits a link-training sequence from the source to establish receiver lock, adding protocol overhead that Ge et al. eliminate \cite{10762342}. Their receiver first locks its PLL near the target frequency using a local reference clock and then engages a rotational frequency detector (RFD) driven by data transitions to acquire frequency offsets up to \pm{}50% of the target. Outside that range, the loop switches the slicer and phase detector among 2\times{}, 1\times{}, 1/2\times{}, and 1/4\times{} sub-rate modes so that a single 0.6--1.35 GHz oscillator covers 0.5--5.4 Gb/s. Clocking the RFD with 50% duty-cycle quadrature phases rather than 25% pulses relaxes timing margins and simplifies the double-edge flip-flop implementation \cite{10762342}.
+
+Lee and Lee operate without an external reference clock \cite{11050976}. In a referenceless CDR, a bang-bang phase detector can falsely lock onto harmonics when M data periods equal N \pm{} 0.5 clock periods, causing early and late phase decisions to cancel. Periodic patterns such as 1010 training sequences exacerbate this condition, whereas random data allows escape at the expense of longer acquisition times. Prior unlimited-range frequency detectors either require initialization at the lowest frequency bound or exhibit slow convergence \cite{11050976}.
+
+To address harmonic locking, Lee and Lee employ a two-stage frequency detector \cite{11050976}. The coarse stage generates step-like pulses whose +1 or -1 output reflects the sign of the frequency error and drives the loop away from harmonic lock points, after which the fine stage trims the frequency. Below 0.875 times the data rate, spurious frequency-down pulses are suppressed by a counter-based block generator whenever frequency-up pulses occur within a 128-cycle window. This window balances immunity against consecutive identical digits (which require a longer window) against fine-lock speed (which degrades if valid down pulses are masked). A direct proportional path to varactors in the dual-band ring oscillator bypasses digital loop-filter latency, while an external rate-select signal restricts acquisition to the active frequency band \cite{11050976}.
+
+** What the numbers do and do not say
+#+CAPTION: Figures as reported by the authors.
+#+NAME: tab:rx
+#+ATTR_LATEX: :environment tabular :align p{0.7in}p{0.95in}p{1.15in} :font \footnotesize :placement [t]
+| | Ge et al. \cite{10762342} | Lee and Lee \cite{11050976} |
+|---+---+---|
+| Scope | CTLE, DFE, CDR | CDR only |
+| Node, supply | 40 nm, 1.1 V | 28 nm, 1.0 V |
+| Rates (Gb/s) | 0.5--5.4 | 1.62--8.1 |
+| Reference | local, first lock | none |
+| Lock time | not reported | 1.49 \mu{}s (+170%), 2.14 \mu{}s (-67.6%) |
+| Jitter, pk-pk | 51 ps data at 5.4 | 23.23 ps clock, 30.41 ps data at 8.1 |
+| Energy | 1.03 pJ/bit/lane | 2.24 pJ/bit |
+
+Direct comparison of the metrics in Table [[tab:rx]] is constrained by architectural differences. Ge et al. evaluate a complete receiver front end in 40 nm CMOS without reporting lock time, whereas Lee and Lee characterize a standalone CDR in 28 nm CMOS at higher data rates \cite{10762342, 11050976}. In Ge et al., the reported 1.03 pJ/bit/lane figure corresponds to 11.13 mW across two 5.4 Gb/s lanes visible on the die micrograph, although the title and abstract cite 1.08 pJ/bit without explanation. Lee and Lee report 18.15 mW at 8.1 Gb/s for the CDR block alone \cite{11050976}.
+
+Offset is also defined differently. Ge et al. quote \pm{}50% of the target frequency. Lee and Lee define it relative to the starting frequency, so the +170% case is a 3 GHz start for an 8.1 GHz target and the -67.6% case a 5 GHz start for 1.62 Gb/s (both follow from the initial frequencies they list). A \pm{}50% pull-in range and a 1.49 \mu{}s lock from those starts are different claims. Their statement that theirs is the lowest lock time among the compared works is also hard to square with their own table, which gives 1.37 \mu{}s for a 2024 quarter-rate design at an 81.8% offset \cite{11050976}.
+
+Furthermore, the energy difference cannot be attributed solely to the absence of a reference clock, as the comparison table in Lee and Lee lists a 2024 referenceless CDR at 0.71 pJ/bit alongside half-rate designs at 2.11 and 1.87 pJ/bit with lower recovered-clock jitter at higher bitrates \cite{11050976}. A closer eDP benchmark is a 1.62--8.1 Gb/s receiver cited by Ge et al. at 2.68 pJ/bit/lane, which lies outside the scope of this survey \cite{10762342}. Collectively, the two papers demonstrate that reference-assisted sub-rate loops achieve low energy per bit while referenceless loops achieve microsecond-scale lock across wide frequency offsets, though neither architecture combines both properties \cite{10762342, 11050976}.
+
+# TODO(you): say which of the two you would pick for a laptop panel, and why.
+
+* Emissions
+** Why simple demodulation fails
+Prior TEMPEST demonstrations on analog VGA and NRZ-encoded LVDS and TMDS (DVI and HDMI) interfaces rely on tuning an AM receiver to an interference-free harmonic, rasterizing the demodulated envelope at the frame refresh rate, and averaging across consecutive frames \cite{11352973}. DisplayPort disrupts each stage of this procedure. Because LFSR scrambling prevents frame-to-frame repetition, periodic averaging fails to accumulate signal energy, and conventional AM, FM, or QAM demodulation yields uniform noise. In addition, multi-gigabit lane rates exceed the instantaneous bandwidth of standard measurement receivers. An earlier study that reconstructed readable imagery from a DisplayPort monitor traced the leakage to an internal unscrambled LVDS interface between the display controller and panel rather than the DisplayPort link itself \cite{11352973}.
+
+** A spectrum analyzer
+Ivanov and Kopylova ask only whether DP emissions can be detected at all \cite{10349426}. A 1920\times{}1080, 60 Hz monitor stood in an anechoic shielded chamber with a handheld active directional antenna close to the interface. An Agilent E4405B swept 9 kHz to 3 GHz at 100 kHz resolution bandwidth, once with the monitor off, for industrial noise, and once on. They report a band about 8 MHz wide at 38 dB(\mu{}V/m) over a 34 dB(\mu{}V/m) floor, and conclude that DP needs a shielded room or a narrower receiver bandwidth. From a clock ``close to 270 MHz'' they infer a 2.7 Gb/s link.
+
+Several inconsistencies appear in the reported data. The plotted spectra span approximately 215--225 MHz with a peak marker near 224 MHz rather than 270 MHz, and the vertical axis is labeled in dB\mu{}V whereas the text reports field strength in dB\mu{}V/m \cite{10349426}. While the 8 MHz bandwidth and 4 dB margin align with the plotted traces, the 270 MHz clock figure and field-strength units cannot be reconciled with the graphs, and neither measurement repeatability nor unscrambled baseline spectra are examined. Nevertheless, the study illustrates the basic detection problem posed by a weak broadband emission lying only a few decibels above the noise floor at close range \cite{10349426}.
+
+** A software-defined radio
+Erdeljan and Kuhn do not attempt to despread the received waveform by multiplying with a local LFSR sequence as in direct-sequence spread-spectrum receivers, because the nonlinear 8b/10b encoder follows the scrambler \cite{11352973}. Instead, they synthesize the expected complex baseband waveform for candidate transmitted byte sequences and cross-correlate those templates against the recorded SDR signal \cite{11352973}.
+
+Synchronizing the scrambler state is performed first. Because vertical blanking intervals consist of zero bytes, occurrences of the all-ones LFSR state at 512-line resets or 65,535-byte wraparounds produce a deterministic waveform \cite{11352973}. Cross-correlating the capture against a template exceeding 11,000 such bytes locates these events, while a search across \pm{}50 ppm compensates for oscillator clock offset (typically around 30 ppm) and an expectation-maximization fit extracts the reset period and video timing parameters. This synchronization procedure succeeded in over 90% of captures at distances up to 8 m \cite{11352973}.
+
+Two phase-locked loops borrowed from satellite navigation receivers then keep the alignment. One tracks the scrambler position once per line, following the one-byte changes in line length and the oscillator drift. The other tracks carrier phase on known fill bytes, which makes the sign of the correlation usable and so lets complementary values such as black and white be told apart. Each candidate colour then gets a template, and the products are averaged over frames. This works because a static pixel byte is scrambled differently in every frame, so each frame adds information, and multiplying by the conjugate template removes the phase rotation that would otherwise make the samples cancel \cite{11352973}.
+
+Experiments were conducted in an unshielded university atrium using a Yagi antenna and a USRP X300 tuned to 350 MHz at a 50 MHz sampling rate, where the DisplayPort emission at 8 m lay at least 10 dB below ambient noise \cite{11352973}. For a single-lane 800\times{}600 link at 1.62 Gb/s, background-mode demodulation recovered legible black-on-white and anti-aliased text at 5 and 8 m as well as recognizable grayscale photographs \cite{11352973}. Quantitative pixel accuracy was lower, with 256-level voting yielding text pixel error rates of 35--42% at 5 m and 63--68% at 8 m, and fewer than half of the photograph pixels matching exact ground-truth values after 120 frames. Color reconstruction remained unreliable due to single-byte line-start ambiguity mixing red, green, and blue sub-pixels, and offline processing of a two-second capture required over an hour in some runs \cite{11352973}.
+
+* Discussion
+The two halves meet at 8b/10b coding, though neither receiver paper mentions it. Both receivers were measured with PRBS-7 input, not with DP-framed video \cite{10762342, 11050976}. Whether their results carry over to real scrambled, 8b/10b-coded video was not tested. The link between the two halves is therefore an assumption of this review, not a finding of the literature.
+
+The more interesting overlap is the framing. Zero fill and a fixed reset schedule are what let a fixed-rate link serve any video mode, and they are also what the attacker locks onto. Erdeljan and Kuhn suggest filling blanking with unpredictable secondary data such as audio, or choosing modes with very short blanking. Neither idea is tested, and the receiver papers do not say whether either would matter to a CDR \cite{11352973}.
+
+Their other countermeasures are more conventional. DP supports HDCP, which some systems enable by default. Randomizing the low bits of the image adds noise but leaves text readable at shorter distances, since only part of each 8b/10b block is affected. A textured background behind anti-aliased text may hinder the simpler demodulation modes. Displays with several inputs may decode DP internally and pass the image to the panel over an unscrambled link, which stays easier to read, and the Dutch guidance recommended eDP panels for that reason \cite{11352973}.
+
+Several scope limitations apply to both research areas. The demonstrated eavesdropping attack is restricted to single-lane links at the 1.62 Gb/s base rate and primarily grayscale content, as multi-lane configurations and higher bitrates require wider receiver bandwidths while accurate color recovery depends on vendor-specific line-padding behavior \cite{11352973}. On the circuit side, neither reviewed receiver operates above 8.1 Gb/s, whereas recent DisplayPort revisions specify rates up to 20 Gb/s. Finally, this survey synthesizes four primary publications without independent hardware reproduction.
+
+# TODO(you): add older references here (EMC limits, 8b/10b, Kuhn 2005, van Eck 1985, Alexander 1975).
+
+* Conclusion
+DisplayPort's fixed lane bitrates and embedded clock architecture allow a single physical interface to support diverse video modes, shifting timing recovery onto the receiver across lossy channels. The two reviewed CMOS designs illustrate distinct architectural trade-offs: the 40 nm receiver uses a local reference clock followed by a rotational frequency detector with a \pm{}50% pull-in range at 1.03 pJ/bit/lane, whereas the 28 nm referenceless CDR achieves 1.49 to 2.14 \mu{}s lock times at 2.24 pJ/bit \cite{10762342, 11050976}. Direct ranking is precluded by differences in circuit scope, technology node, data rate, and frequency-offset definitions, and comparison data indicates that the absence of a reference clock alone does not account for the power disparity.
+
+Although 16-bit LFSR scrambling and 8b/10b line coding flatten radiated spectra and defeat conventional AM, FM, and QAM demodulators, they do not provide content confidentiality. By correlating narrowband SDR captures against predictable zero-filled blanking intervals and periodic scrambler resets, Erdeljan and Kuhn reconstructed readable text and grayscale imagery from 8 m away despite a receiver bandwidth over thirty times narrower than the lane bitrate \cite{11352973}. While high offline processing latency and single-lane constraints currently limit practical deployment, the results contrast sharply with earlier narrowband spectrum-analyzer assessments \cite{10349426}.
+
+From a system-design standpoint, link scrambling should be treated strictly as an electromagnetic compatibility mechanism rather than a security control; confidentiality requires enabling HDCP encryption and avoiding unscrambled internal panel interconnects. An open research question bridging both domains is how non-zero blanking fill or randomized scrambler resets affect clock-recovery acquisition margins in multi-gigabit receivers.
+
+#+BEGIN_EXPORT latex
+\bibliographystyle{IEEEtran}
+\bibliography{biblio}
+#+END_EXPORT
