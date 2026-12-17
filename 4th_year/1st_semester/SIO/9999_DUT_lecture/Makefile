@@ -10,6 +10,8 @@ SIMFLAGS = --binary --timing --assert --x-assign unique --x-initial unique
 # use clang++ (LLVM) if installed, otherwise the default compiler
 ifneq ($(shell command -v clang++),)
   COMPILER = --compiler clang -MAKEFLAGS CXX=clang++ -MAKEFLAGS LINK=clang++
+  # clang needs C++20 for coroutines, even if Verilator was installed for g++
+  COMPILER += -MAKEFLAGS CFG_CXXFLAGS_COROUTINES=-std=gnu++20
 endif
 
 .PHONY: all lint sim gtkwave figures docs clean
