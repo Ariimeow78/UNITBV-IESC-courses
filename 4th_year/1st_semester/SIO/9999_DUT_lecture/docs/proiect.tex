@@ -1,0 +1,65 @@
+\documentclass[a4paper,12pt]{report}
+
+\usepackage[top=0.79in,left=0.79in,bottom=0.79in,right=0.79in]{geometry}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{romanian}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage[center,font=small]{caption}
+\usepackage[nobottomtitles*]{titlesec}
+\usepackage{tikz}
+\usepackage{tikz-timing}
+\usepackage{minted}
+\newmintinline[sv]{systemverilog}{style=rainbow_dash, breaklines}
+\usetikzlibrary{arrows.meta,calc}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\setmainfont[
+  Path=fonts/, Extension=.ttf, AutoFakeSlant=0.3,
+  BoldFont=UTSans-Bold, ItalicFont=UTSans-Regular,
+  BoldItalicFont=UTSans-Bold, SmallCapsFont=UTSans-SC
+]{UTSans-Regular}
+
+\definecolor{tblue}{HTML}{5BCEFA}
+\definecolor{tpink}{HTML}{F5A9B8}
+\definecolor{tblueL}{HTML}{D6F3FD}
+\definecolor{tdark}{HTML}{4A4A5A}
+
+\renewcommand\thesection{\arabic{section}}
+\titleformat{\section}{\normalfont\Large\raggedleft\scshape}{\thesection}{18pt}{}[\titlerule]
+\titleformat*{\subsection}{\large\scshape}
+\titleformat*{\subsubsection}{\scshape}
+\setcounter{tocdepth}{3}
+\addto\captionsromanian{\renewcommand{\contentsname}{Cuprins}
+  \renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabelul}
+  \renewcommand{\bibname}{Bibliografie}}
+\setlength{\parskip}{4pt}
+\renewcommand{\arraystretch}{1.2}
+
+\tikzset{
+  state/.style={draw=tdark, thick, rounded corners=6pt, minimum width=2.7cm, minimum height=1.1cm, align=center},
+  tr/.style={-{Stealth[length=2.4mm]}, thick, tdark},
+  cond/.style={font=\scriptsize\ttfamily, align=center, inner sep=2pt}}
+
+\begin{document}
+\input{constants}
+\input{parts/cover}
+\input{parts/fisa}
+\tableofcontents
+\clearpage
+
+\section{Proiectul digital al circuitului}
+\input{sections/1_diagrama}
+\input{sections/2_interfete}
+\input{sections/3_registri}
+\input{sections/4_functionalitati}
+\input{sections/5_forme_de_unda}
+
+\bibliographystyle{IEEEtran}
+\bibliography{bibliography}
+\end{document}

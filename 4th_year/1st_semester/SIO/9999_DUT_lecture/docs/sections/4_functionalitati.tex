@@ -1,0 +1,117 @@
+\subsection{Lista cu funcționalitățile DUT-ului}
+
+\subsubsection{Accesul la regiștri prin APB}
+\begin{itemize}
+  \item Un transfer are două faze, SETUP și ACCESS~\cite{curs}. Scrierea are loc la finalul fazei ACCESS, când \texttt{PSEL}, \texttt{PENABLE} și \texttt{PWRITE} sunt 1.
+  \item \texttt{PREADY} este mereu 1, deci orice transfer durează două cicluri.
+  \item Scrierea în \texttt{STATUS} sau \texttt{PWM\_CURRENT} nu are efect și activează \texttt{PSLVERR} în faza ACCESS.
+  \item Semnalele \texttt{PSTRB} și \texttt{PPROT} nu sunt implementate.
+\end{itemize}
+
+\subsubsection{Calculul turației}
+\begin{itemize}
+  \item Împărțirea la 16 se face prin deplasare la dreapta cu 4 biți.
+  \item Scăderea se face doar dacă \sv{temp_i > TEMP_ON}, altfel diferența este 0.
+  \item Calculul este pe 16 biți, ca rezultatul să nu depășească, apoi se limitează la \texttt{PWM\_MAX}.
+  \item Exemplu cu valorile de reset: la 60 °C, $\mathit{pwm\_o} = 64 + (20 \cdot 80)/16 = 164$.
+\end{itemize}
+
+\subsubsection{Boost și supraîncălzire}
+\begin{itemize}
+  \item \sv{boost = ENABLE & (boost_i | SW_BOOST)}. Se poate intra în BOOST doar din RUN.
+  \item Dacă \sv{temp_i >= TEMP_CRIT}, din orice stare se trece în OVERTEMP, chiar dacă modulul este dezactivat.
+  \item Din OVERTEMP se iese doar dacă temperatura a scăzut sub \texttt{TEMP\_CRIT} și software-ul scrie \texttt{ALARM\_CLEAR}. Confirmarea trimisă cât timp este încă fierbinte se pierde.
+\end{itemize}
+
+\subsubsection{Module interne}
+\begin{itemize}
+  \item \texttt{fan\_regs} -- interfața APB și regiștrii;
+  \item \texttt{fan\_fsm} -- automatul de stări;
+  \item \texttt{fan\_speed\_calc} -- calculul turației (logică combinațională);
+  \item \texttt{fan\_ctrl} -- modulul de top, care le conectează.
+\end{itemize}
+
+\subsubsection{Cazuri limită}
+\begin{itemize}
+  \item La \sv{temp_i = TEMP_ON} ventilatorul rămâne oprit.
+  \item Butonul de boost nu are efect în OFF.
+  \item Dacă modulul este dezactivat în starea BOOST, automatul trece un ciclu prin RUN și apoi ajunge în OFF.
+  \item Dacă se confirmă alarma cu modulul dezactivat, automatul trece un ciclu prin RUN (cu \sv{pwm_o = PWM_MIN}) și apoi ajunge în OFF.
+  \item După reset, dacă temperatura este deja critică, se intră direct în OVERTEMP.
+  \item Dacă \sv{PWM_MIN > PWM_MAX}, în RUN ieșirea este \texttt{PWM\_MAX}. Modulul nu verifică restul valorilor configurate.
+  \item Se presupune că \texttt{temp\_i} și \texttt{boost\_i} sunt sincrone cu \texttt{PCLK} și că butonul este deja filtrat (debounce).
+\end{itemize}
+
+\subsubsection{Diagrame de stări}
+
+\paragraph{A. FSM pentru ventilator}
+Stările sunt OFF, RUN, BOOST și OVERTEMP (Figura~\ref{fig:fsm}). Condiția de supraîncălzire are prioritate față de toate celelalte tranziții.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+  \node[state, fill=tblue]    (off)   at (0,0)    {\textbf{OFF}};
+  \node[state, fill=white]    (run)   at (6,0)    {\textbf{RUN}};
+  \node[state, fill=tpink]    (boost) at (12,0)   {\textbf{BOOST}};
+  \node[state, fill=tpink!60] (ot)    at (6,-4)   {\textbf{OVERTEMP}};
+  \node[circle, fill=tdark, inner sep=2.5pt] (init) at (-2.3,0) {};
+  \draw[tr] (init) -- (off);
+  \draw[tr] (off.north east) to[bend left=25] node[above, cond] {\sv{ENABLE & temp > TEMP_ON}} (run.north west);
+  \draw[tr] (run.south west) to[bend left=25] node[below, cond] {\sv{!ENABLE | temp <= TEMP_ON}} (off.south east);
+  \draw[tr] (run.north east) to[bend left=25] node[above, cond] {\sv{boost}} (boost.north west);
+  \draw[tr] (boost.south west) to[bend left=25] node[below, cond] {\sv{!boost}} (run.south east);
+  \draw[tr] ($(run.south)+(0.6,0)$) -- ($(ot.north)+(0.6,0)$) node[pos=0.7, right, cond] {\sv{temp >= TEMP_CRIT}};
+  \draw[tr] ($(ot.north)+(-0.6,0)$) -- ($(run.south)+(-0.6,0)$) node[pos=0.3, left, cond] {\sv{temp < TEMP_CRIT}\\ \sv{& ALARM_CLEAR}};
+  \draw[tr] (off.south) |- (ot.west) node[pos=0.75, above, cond] {\sv{temp >= TEMP_CRIT}};
+  \draw[tr] (boost.south) |- (ot.east) node[pos=0.75, above, cond] {\sv{temp >= TEMP_CRIT}};
+\end{tikzpicture}}
+\caption{Diagrama de stări a controlerului de ventilator}
+\label{fig:fsm}
+\end{figure}
+
+\paragraph{B. Fazele protocolului APB}
+Figura~\ref{fig:fsmapb} arată fazele unui transfer APB. Modulul nu are un automat separat pentru ele, ci decodifică direct \texttt{PSEL} și \texttt{PENABLE}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[state, fill=tblue] (idle)   at (0,0)  {\textbf{IDLE}};
+  \node[state, fill=white] (setup)  at (5,0)  {\textbf{SETUP}};
+  \node[state, fill=tpink] (access) at (10,0) {\textbf{ACCESS}};
+  \draw[tr] (idle) -- node[above, cond] {\sv{PSEL = 1}} (setup);
+  \draw[tr] (setup) -- node[above, cond] {\sv{PENABLE = 1}} (access);
+  \draw[tr] (access.north) to[bend right=30] node[above, cond] {\sv{PSEL = 1}} (setup.north);
+  \draw[tr] (access.south) -- ++(0,-0.8) -| node[pos=0.25, below, cond] {\sv{PSEL = 0}} (idle.south);
+\end{tikzpicture}
+\caption{Diagrama de stări a interfeței APB}
+\label{fig:fsmapb}
+\end{figure}
+
+\subsubsection{Tabele de adevăr}
+
+\begin{table}[H]
+\centering
+\caption{Operația de pe interfața APB (\texttt{X} = nu contează)}
+\begin{tabular}{|c|c|c|l|}
+\hline
+\textbf{PSEL} & \textbf{PENABLE} & \textbf{PWRITE} & \textbf{Operație} \\ \hline
+0 & X & X & niciun transfer \\ \hline
+1 & 0 & X & faza SETUP \\ \hline
+1 & 1 & 0 & citire \\ \hline
+1 & 1 & 1 & scriere \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Ieșirile în funcție de stare}
+\begin{tabular}{|l|l|c|}
+\hline
+\textbf{Stare} & \textbf{pwm\_o} & \textbf{alarm\_o} \\ \hline
+OFF & 0 & 0 \\ \hline
+RUN & valoarea de pe curbă & 0 \\ \hline
+BOOST & \texttt{PWM\_MAX} & 0 \\ \hline
+OVERTEMP & \texttt{PWM\_MAX} & 1 \\ \hline
+\end{tabular}
+\end{table}

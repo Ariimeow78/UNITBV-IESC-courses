@@ -1,0 +1,48 @@
+\subsection{Regiștrii modulului}
+
+Modulul are un spațiu de adresare de 3 biți, cu 8 regiștri de câte 8 biți (Figura~\ref{fig:map}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize\ttfamily]
+  \foreach \n/\name/\c in {0/CTRL/tblueL, 1/STATUS/tpink!50, 2/TEMP\_ON/tblueL, 3/TEMP\_CRIT/tblueL,
+                           4/PWM\_MIN/tblueL, 5/PWM\_MAX/tblueL, 6/PWM\_SLOPE/tblueL, 7/PWM\_CURRENT/tpink!50} {
+    \node[draw=tdark, fill=\c, minimum width=2cm, minimum height=0.9cm] at (\n*2,0) {\scalebox{0.85}{\name}};
+    \node at (\n*2,0.7) {0x0\n};
+  }
+\end{tikzpicture}
+\caption{Harta adreselor (albastru: citire și scriere, roz: doar citire)}
+\label{fig:map}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Regiștrii DUT-ului}
+\begin{tabularx}{\linewidth}{|c|l|c|c|X|}
+\hline
+\textbf{Adresă} & \textbf{Nume registru} & \textbf{Acces} & \textbf{Reset} & \textbf{Descriere funcțională} \\ \hline
+000 & \texttt{CTRL} & RW & 0x00 & Controlul modulului (Tabelul~\ref{tab:ctrl}). \\ \hline
+001 & \texttt{STATUS} & RO & 0x00 & Starea automatului în biții [1:0], restul 0. \\ \hline
+010 & \texttt{TEMP\_ON} & RW & 0x28 & Peste această temperatură (40 °C) pornește ventilatorul. \\ \hline
+011 & \texttt{TEMP\_CRIT} & RW & 0x55 & Temperatura critică (85 °C). \\ \hline
+100 & \texttt{PWM\_MIN} & RW & 0x40 & Turația minimă când ventilatorul este pornit. \\ \hline
+101 & \texttt{PWM\_MAX} & RW & 0xFF & Turația maximă. \\ \hline
+110 & \texttt{PWM\_SLOPE} & RW & 0x50 & Panta curbei, în 1/16 de treaptă pe grad (0x50 = 5 trepte). \\ \hline
+111 & \texttt{PWM\_CURRENT} & RO & 0x00 & Valoarea curentă a ieșirii \texttt{pwm\_o}. \\ \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Structura registrului CTRL}\label{tab:ctrl}
+\begin{tabularx}{\linewidth}{|c|l|X|}
+\hline
+\textbf{Bit} & \textbf{Nume} & \textbf{Funcție} \\ \hline
+7:3 & Reserved & Rezervați (întotdeauna 0). \\ \hline
+2 & \texttt{ALARM\_CLEAR} & 1 -- confirmă alarma. Bitul este șters de hardware în următorul ciclu de ceas. \\ \hline
+1 & \texttt{SW\_BOOST} & 1 -- boost din software, la fel ca butonul \texttt{boost\_i}. \\ \hline
+0 & \texttt{ENABLE} & 1 -- activează controlerul; 0 -- oprește ventilatorul (nu și în OVERTEMP). \\ \hline
+\end{tabularx}
+\end{table}
+
+În \texttt{STATUS}, starea este codificată astfel: 00 -- OFF, 01 -- RUN, 10 -- BOOST, 11 -- OVERTEMP.

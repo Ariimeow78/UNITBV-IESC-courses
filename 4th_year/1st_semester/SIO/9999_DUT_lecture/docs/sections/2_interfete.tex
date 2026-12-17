@@ -1,0 +1,37 @@
+\subsection{Interfețele DUT-ului}
+
+Direcția semnalelor este considerată dinspre DUT.
+
+\newcommand{\signaltable}[3]{%
+\begin{table}[H]
+\centering
+\caption{#1}\label{#2}
+\begin{tabularx}{\linewidth}{|l|c|c|X|}
+\hline
+\textbf{Nume semnal} & \textbf{Biți} & \textbf{Direcție} & \textbf{Descriere} \\ \hline
+#3
+\end{tabularx}
+\end{table}}
+
+\signaltable{Semnalele interfeței APB}{tab:apb}{%
+\texttt{PCLK} & 1 & Intrare & Semnalul de ceas al modulului. \\ \hline
+\texttt{PRESETn} & 1 & Intrare & Reset asincron, activ în 0. \\ \hline
+\texttt{PSEL} & 1 & Intrare & Selectează modulul pentru transferul curent. \\ \hline
+\texttt{PENABLE} & 1 & Intrare & Marchează faza ACCESS a transferului. \\ \hline
+\texttt{PWRITE} & 1 & Intrare & 1 pentru scriere, 0 pentru citire. \\ \hline
+\texttt{PADDR} & 3 & Intrare & Adresa registrului accesat. \\ \hline
+\texttt{PWDATA} & 8 & Intrare & Datele de scris. \\ \hline
+\texttt{PRDATA} & 8 & Ieșire & Datele citite. \\ \hline
+\texttt{PREADY} & 1 & Ieșire & Mereu 1: modulul nu introduce stări de așteptare. \\ \hline
+\texttt{PSLVERR} & 1 & Ieșire & Eroare la scrierea într-un registru doar citire. \\ \hline
+}
+
+\signaltable{Semnalele interfeței de intrare (senzor și buton)}{tab:in}{%
+\texttt{temp\_i} & 8 & Intrare & Temperatura măsurată, în grade Celsius, fără semn. \\ \hline
+\texttt{boost\_i} & 1 & Intrare & Buton de boost: turație maximă cât timp este apăsat. \\ \hline
+}
+
+\signaltable{Semnalele interfeței de ieșire}{tab:out}{%
+\texttt{pwm\_o} & 8 & Ieșire & Factorul de umplere PWM (0 = oprit, 255 = maxim). \\ \hline
+\texttt{alarm\_o} & 1 & Ieșire & Alarmă de supraîncălzire, activă în starea OVERTEMP. \\ \hline
+}

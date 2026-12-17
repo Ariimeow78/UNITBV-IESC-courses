@@ -1,0 +1,154 @@
+#+TITLE: DUT proiect (v2): controler de ventilator pentru calculator personal (PC)
+#+DATE: <2026-10-22 Thu>
+#+INCLUDE: ../../../config.org
+
+# Pachete și culori pentru diagramele TikZ (se pot șterge liniile deja prezente în config.org)
+#+LATEX_HEADER: \usepackage{tikz}
+#+LATEX_HEADER: \usepackage{float}
+#+LATEX_HEADER: \usetikzlibrary{arrows.meta,calc}
+#+LATEX_HEADER: \AtBeginDocument{\renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabelul}}
+#+LATEX_HEADER: \definecolor{tblue}{HTML}{5BCEFA}
+#+LATEX_HEADER: \definecolor{tpink}{HTML}{F5A9B8}
+#+LATEX_HEADER: \definecolor{tblueL}{HTML}{D6F3FD}
+#+LATEX_HEADER: \definecolor{tdark}{HTML}{4A4A5A}
+#+LATEX_HEADER: \tikzset{state/.style={draw=tdark, thick, rounded corners=6pt, minimum width=2.7cm, minimum height=1.1cm, align=center}, tr/.style={-{Stealth[length=2.4mm]}, thick, tdark}, cond/.style={font=\scriptsize\ttfamily, align=center, inner sep=2pt}}
+
+* Diagrama bloc
+
+Diagrama bloc a DUT-ului ~fan_ctrl~ se găsește în Figura @@latex:\ref{fig:bloc}@@. Interfața APB este bidirecțională, deoarece DUT-ul răspunde cu date și cu semnalele de handshake.
+
+#+begin_export latex
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[draw=tdark, thick, rounded corners=4pt, fill=tblueL, minimum width=4.6cm, minimum height=3.6cm, align=center]
+    at (0,0) {\textbf{FAN\_CTRL}\\ \scriptsize controler de ventilator};
+  \draw[{Stealth}-{Stealth}, thick, tdark] (-5.4,1) -- (-2.3,1) node[midway, above, cond] {Interfața APB};
+  \draw[tr] (-5.4,0)   -- (-2.3,0)   node[midway, above, cond] {temp\_i};
+  \draw[tr] (-5.4,-1)  -- (-2.3,-1)  node[midway, above, cond] {boost\_i};
+  \draw[tr] (2.3,0.7)  -- (5.4,0.7)  node[midway, above, cond] {pwm\_o};
+  \draw[tr] (2.3,-0.7) -- (5.4,-0.7) node[midway, above, cond] {alarm\_o};
+\end{tikzpicture}
+\caption{Diagrama bloc a controlerului de ventilator}
+\label{fig:bloc}
+\end{figure}
+#+end_export
+
+* Descrierea funcționalității generale a DUT-ului
+
+Controlerul ~fan_ctrl~ reglează turația unui ventilator de calculator personal (PC) în funcție de temperatura procesorului, cum se întâmplă și pe o placă de bază. Este un slave APB: parametrii se scriu în regiștri, iar software-ul poate citi starea modulului. Până la temperatura ~TEMP_ON~ ventilatorul este oprit, iar peste ea turația crește liniar:
+\[ \mathit{pwm\_o} = \min\left(\mathit{PWM\_MAX},; \mathit{PWM\_MIN} + \left\lfloor\frac{(\mathit{temp\_i} - \mathit{TEMP\_ON})\cdot \mathit{PWM\_SLOPE}}{16}\right\rfloor\right) \]
+Un buton de boost forțează turația maximă. La temperatura critică ~TEMP_CRIT~ se activează alarma, iar ventilatorul merge la maxim până când software-ul confirmă.
+
+* Interfețele DUT-ului
+
+Direcția semnalelor este considerată dinspre DUT.
+
+#+CAPTION: Semnalele interfeței APB
+#+ATTR_LATEX: :environment tabular :align |l|c|c|p{7.5cm}| :placement [H]
+| Nume semnal | Număr de biți | Direcție | Descriere |
+|---+---+---+---|
+| ~PCLK~ | 1 | Intrare | Semnalul de ceas al modulului. |
+| ~PRESETn~ | 1 | Intrare | Reset asincron, activ în 0. |
+| ~PSEL~ | 1 | Intrare | Selectează modulul pentru transferul curent. |
+| ~PENABLE~ | 1 | Intrare | Marchează faza ACCESS a transferului. |
+| ~PWRITE~ | 1 | Intrare | 1 pentru scriere, 0 pentru citire. |
+| ~PADDR~ | 3 | Intrare | Adresa registrului accesat. |
+| ~PWDATA~ | 8 | Intrare | Datele de scris. |
+| ~PRDATA~ | 8 | Ieșire | Datele citite. |
+| ~PREADY~ | 1 | Ieșire | Mereu 1: modulul nu introduce stări de așteptare. |
+| ~PSLVERR~ | 1 | Ieșire | Eroare la scrierea într-un registru doar citire. |
+
+#+CAPTION: Semnalele interfeței de intrare (senzor și buton)
+#+ATTR_LATEX: :environment tabular :align |l|c|c|p{7.5cm}| :placement [H]
+| Nume semnal | Număr de biți | Direcție | Descriere |
+|---+---+---+---|
+| ~temp_i~ | 8 | Intrare | Temperatura măsurată, în grade Celsius, fără semn. |
+| ~boost_i~ | 1 | Intrare | Buton de boost: turație maximă cât timp este apăsat. |
+
+#+CAPTION: Semnalele interfeței de ieșire
+#+ATTR_LATEX: :environment tabular :align |l|c|c|p{7.5cm}| :placement [H]
+| Nume semnal | Număr de biți | Direcție | Descriere |
+|---+---+---+---|
+| ~pwm_o~ | 8 | Ieșire | Factorul de umplere PWM (0 = oprit, 255 = maxim). |
+| ~alarm_o~ | 1 | Ieșire | Alarmă de supraîncălzire, activă în starea OVERTEMP. |
+
+* Regiștrii modulului
+
+Modulul are un spațiu de adresare de 3 biți, cu 8 regiștri de câte 8 biți.
+
+#+CAPTION: Regiștrii DUT-ului
+#+ATTR_LATEX: :environment tabular :align |c|l|c|c|p{6cm}| :placement [H]
+| Adresă | Nume registru | Acces | Reset | Descriere funcțională |
+|---+---+---+---+---|
+| 000 | ~CTRL~ | RW | 0x00 | Controlul modulului (biții de mai jos). |
+| 001 | ~STATUS~ | RO | 0x00 | Starea automatului în biții [1:0]. |
+| 010 | ~TEMP_ON~ | RW | 0x28 | Peste 40 °C pornește ventilatorul. |
+| 011 | ~TEMP_CRIT~ | RW | 0x55 | Temperatura critică (85 °C). |
+| 100 | ~PWM_MIN~ | RW | 0x40 | Turația minimă când este pornit. |
+| 101 | ~PWM_MAX~ | RW | 0xFF | Turația maximă. |
+| 110 | ~PWM_SLOPE~ | RW | 0x50 | Panta, în 1/16 de treaptă pe grad. |
+| 111 | ~PWM_CURRENT~ | RO | 0x00 | Valoarea curentă a lui ~pwm_o~. |
+
+#+CAPTION: Structura registrului CTRL
+#+ATTR_LATEX: :environment tabular :align |c|l|p{8cm}| :placement [H]
+| Bit | Nume | Funcție |
+|---+---+---|
+| 7:3 | Reserved | Rezervați (întotdeauna 0). |
+| 2 | ~ALARM_CLEAR~ | Confirmă alarma. Bitul este șters de hardware în următorul ciclu de ceas. |
+| 1 | ~SW_BOOST~ | Boost din software, la fel ca ~boost_i~. |
+| 0 | ~ENABLE~ | Activează controlerul (starea OVERTEMP ignoră acest bit). |
+
+Starea din ~STATUS~: 00 – OFF, 01 – RUN, 10 – BOOST, 11 – OVERTEMP.
+
+** Diagrame de stări
+
+*** A. FSM pentru controlul ventilatorului
+
+Condiția de supraîncălzire are prioritate față de toate celelalte tranziții (Figura @@latex:\ref{fig:fsm}@@). Aici ~boost = ENABLE & (boost_i | SW_BOOST)~, iar din OVERTEMP se iese doar cu temperatura sub ~TEMP_CRIT~ și cu ~ALARM_CLEAR~.
+
+#+begin_export latex
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+  \node[state, fill=tblue]    (off)   at (0,0)    {\textbf{OFF}};
+  \node[state, fill=white]    (run)   at (6,0)    {\textbf{RUN}};
+  \node[state, fill=tpink]    (boost) at (12,0)   {\textbf{BOOST}};
+  \node[state, fill=tpink!60] (ot)    at (6,-4)   {\textbf{OVERTEMP}};
+  \node[circle, fill=tdark, inner sep=2.5pt] (init) at (-2.3,0) {};
+  \draw[tr] (init) -- (off);
+  \draw[tr] (off.north east) to[bend left=25] node[above, cond] {ENABLE \& temp > TEMP\_ON} (run.north west);
+  \draw[tr] (run.south west) to[bend left=25] node[below, cond] {!ENABLE | temp <= TEMP\_ON} (off.south east);
+  \draw[tr] (run.north east) to[bend left=25] node[above, cond] {boost} (boost.north west);
+  \draw[tr] (boost.south west) to[bend left=25] node[below, cond] {!boost} (run.south east);
+  \draw[tr] ($(run.south)+(0.6,0)$) -- ($(ot.north)+(0.6,0)$) node[pos=0.7, right, cond] {temp >= TEMP\_CRIT};
+  \draw[tr] ($(ot.north)+(-0.6,0)$) -- ($(run.south)+(-0.6,0)$) node[pos=0.3, left, cond] {temp < TEMP\_CRIT\\ \& ALARM\_CLEAR};
+  \draw[tr] (off.south) |- (ot.west) node[pos=0.75, above, cond] {temp >= TEMP\_CRIT};
+  \draw[tr] (boost.south) |- (ot.east) node[pos=0.75, above, cond] {temp >= TEMP\_CRIT};
+\end{tikzpicture}}
+\caption{Diagrama de stări a controlerului de ventilator}
+\label{fig:fsm}
+\end{figure}
+#+end_export
+
+*** B. Fazele protocolului APB
+
+Modulul nu are un automat separat pentru APB, ci decodifică direct ~PSEL~ și ~PENABLE~ (Figura @@latex:\ref{fig:fsmapb}@@).
+
+#+begin_export latex
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[state, fill=tblue] (idle)   at (0,0)  {\textbf{IDLE}};
+  \node[state, fill=white] (setup)  at (5,0)  {\textbf{SETUP}};
+  \node[state, fill=tpink] (access) at (10,0) {\textbf{ACCESS}};
+  \draw[tr] (idle) -- node[above, cond] {PSEL = 1} (setup);
+  \draw[tr] (setup) -- node[above, cond] {PENABLE = 1} (access);
+  \draw[tr] (access.north) to[bend right=30] node[above, cond] {PSEL = 1} (setup.north);
+  \draw[tr] (access.south) -- ++(0,-0.8) -| node[pos=0.25, below, cond] {PSEL = 0} (idle.south);
+\end{tikzpicture}
+\caption{Diagrama de stări a interfeței APB}
+\label{fig:fsmapb}
+\end{figure}
+#+end_export

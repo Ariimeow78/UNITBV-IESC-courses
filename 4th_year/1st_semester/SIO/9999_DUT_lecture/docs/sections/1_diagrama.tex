@@ -1,0 +1,24 @@
+\subsection{Diagrama bloc}
+
+Diagrama bloc a DUT-ului \texttt{fan\_ctrl} se găsește în Figura~\ref{fig:bloc}. Interfața APB este bidirecțională, deoarece DUT-ul răspunde cu date și cu semnalele de handshake.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small]
+  \node[draw=tdark, thick, rounded corners=4pt, fill=tblueL, minimum width=4.6cm, minimum height=3.6cm, align=center]
+    at (0,0) {\textbf{FAN\_CTRL}\\ \scriptsize controler de ventilator};
+  \draw[{Stealth}-{Stealth}, thick, tdark] (-5.4,1) -- (-2.3,1) node[midway, above, cond] {Interfața APB};
+  \draw[tr] (-5.4,0)   -- (-2.3,0)   node[midway, above, cond] {temp\_i};
+  \draw[tr] (-5.4,-1)  -- (-2.3,-1)  node[midway, above, cond] {boost\_i};
+  \draw[tr] (2.3,0.7)  -- (5.4,0.7)  node[midway, above, cond] {pwm\_o};
+  \draw[tr] (2.3,-0.7) -- (5.4,-0.7) node[midway, above, cond] {alarm\_o};
+\end{tikzpicture}
+\caption{Diagrama bloc a controlerului de ventilator}
+\label{fig:bloc}
+\end{figure}
+
+\subsection{Descrierea funcționalității generale a DUT-ului}
+
+Controlerul \texttt{fan\_ctrl} reglează turația unui ventilator de calculator personal (PC) în funcție de temperatura procesorului, cum se întâmplă și pe o placă de bază. Este un slave APB~\cite{apb}: parametrii se scriu în regiștri, iar software-ul poate citi starea modulului. Până la temperatura \texttt{TEMP\_ON} ventilatorul este oprit, iar peste ea turația crește liniar:
+\[ \mathit{pwm\_o} = \min\left(\mathit{PWM\_MAX},; \mathit{PWM\_MIN} + \left\lfloor\frac{(\mathit{temp\_i} - \mathit{TEMP\_ON})\cdot \mathit{PWM\_SLOPE}}{16}\right\rfloor\right) \]
+Un buton de boost forțează turația maximă. La temperatura critică \texttt{TEMP\_CRIT} se activează alarma, iar ventilatorul merge la maxim până când software-ul confirmă.

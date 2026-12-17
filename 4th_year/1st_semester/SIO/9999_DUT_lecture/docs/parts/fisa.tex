@@ -1,0 +1,40 @@
+% fișa proiectului
+\thispagestyle{empty}
+\begin{center}\textbf{FIȘA PROIECTULUI CIRCUITULUI}\end{center}
+\noindent
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}X|p{8.6cm}|}
+\hline
+Universitatea Transilvania din Brașov & Anul universitar: \\
+Facultatea de Inginerie Electrică și Știința Calculatoarelor & \AcademicYear \\
+\hline
+Nume: \StudentName \par Număr matricol: \StudentNumber \par E-mail: \href{mailto:\StudentEmail}{\StudentEmail} \par ORCID: \href{https://orcid.org/\StudentOrcid}{\StudentOrcid} \par\medskip Coordonator: \par \textbf{\CoordinatorName}
+&
+\centering
+% fotografie de pe Wikimedia Commons (licența cere menționarea autorului)
+\strut\par  % fără asta, poza iese peste linia de sus
+\includegraphics[height=4.2cm]{"images/Seitliche-Ansicht_von_VyLone_Reaz's_Gaming_Pc's"}\hfill
+\includegraphics[height=4.2cm]{images/metal-fan}\par
+{\scriptsize Sursa imaginii: VyLone Reaz,
+\href{https://commons.wikimedia.org/wiki/File:Seitliche-Ansicht_von_VyLone_Reaz\%27s_Gaming_Pc\%27s.jpg}{Wikimedia Commons},
+\href{https://creativecommons.org/licenses/by-sa/4.0/}{CC BY-SA 4.0} (stânga); memă preluată de pe \href{https://starecat.com/content/wp-content/uploads/so-what-kind-of-music-are-you-in-to-i-am-a-huge-metal-fan-literally.jpg}{StareCat} (dreapta)}
+\tabularnewline
+\hline
+\multicolumn{2}{|l|}{Titlul proiectului: \ProjectTitle} \\
+\hline
+\multicolumn{2}{|p{\dimexpr\linewidth-2\tabcolsep\relax}|}{Sumarul funcționalităților DUT-ului:
+\begin{enumerate}
+  \item configurarea curbei de ventilare prin regiștri, pe interfața APB;
+  \item calculul turației în funcție de temperatură;
+  \item modul boost, din buton sau din software;
+  \item protecție la supraîncălzire, cu alarmă care trebuie confirmată.
+\end{enumerate}} \\
+\hline
+\multicolumn{2}{|p{\dimexpr\linewidth-2\tabcolsep\relax}|}{Sumarul scenariilor de verificare:
+\begin{enumerate}
+  \item valorile de reset, scrieri, citiri și erori pe APB;
+  \item parcurgerea curbei de ventilare și limitarea la \texttt{PWM\_MAX};
+  \item toate tranzițiile automatului, inclusiv supraîncălzirea cu modulul dezactivat.
+\end{enumerate}} \\
+\hline
+\end{tabularx}
+\clearpage

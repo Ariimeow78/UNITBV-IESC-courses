@@ -1,0 +1,18 @@
+\subsection{Forme de undă}
+
+Formele de undă de mai jos sunt obținute din simularea cu Verilator. Fiecare coloană este un ciclu de ceas, iar valorile din regiștri se schimbă pe frontul crescător.
+
+\newcommand{\wave}[3]{%
+\subsubsection{#1}
+#3
+\begin{figure}[H]
+\centering
+\input{waves/#2}
+\caption{#1}
+\end{figure}}
+
+\wave{Scrierea în CTRL și pornirea ventilatorului}{write}{După faza ACCESS, \texttt{ENABLE} devine 1. La următorul front automatul trece în RUN, iar la 60 °C ieșirea devine 164.}
+\wave{Citirea registrului PWM\_CURRENT}{read}{La adresa 7 se citește 0xA4, adică 164.}
+\wave{Scriere într-un registru doar citire}{error}{Scrierea în \texttt{STATUS} (adresa 1) activează \texttt{PSLVERR} doar în faza ACCESS.}
+\wave{Butonul de boost}{boost}{Cât timp \texttt{boost\_i} este 1, automatul stă în BOOST, cu o întârziere de un ciclu la intrare și la ieșire.}
+\wave{Supraîncălzire și confirmarea alarmei}{overtemp}{La 85 °C se intră în OVERTEMP. Alarma rămâne și după răcire, până la scrierea valorii 0x05 în \texttt{CTRL} (\texttt{ENABLE} și \texttt{ALARM\_CLEAR}).}

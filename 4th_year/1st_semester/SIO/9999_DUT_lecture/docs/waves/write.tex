@@ -1,0 +1,11 @@
+\begin{tikztimingtable}[timing/xunit=0.55cm, timing/yunit=2ex]
+\texttt{PCLK} & HL HL HL HL HL HL HL \\
+\texttt{\detokenize{PSEL}} & 4L 4H 6L \\
+\texttt{\detokenize{PENABLE}} & 6L 2H 6L \\
+\texttt{\detokenize{PWRITE}} & 4L 4H 6L \\
+\texttt{\detokenize{PADDR}} & [timing/d/background/.style={fill=tblueL}]14D{0} \\
+\texttt{\detokenize{PWDATA}} & [timing/d/background/.style={fill=tblueL}]4D{0x00} [timing/d/background/.style={fill=tblueL}]10D{0x01} \\
+\texttt{\detokenize{PSLVERR}} & 14L \\
+\texttt{\detokenize{state}} & [timing/d/background/.style={fill=tblueL}]10D{OFF} [timing/d/background/.style={fill=tblueL}]4D{RUN} \\
+\texttt{\detokenize{pwm_o}} & [timing/d/background/.style={fill=tblueL}]10D{0} [timing/d/background/.style={fill=tblueL}]4D{164} \\
+\end{tikztimingtable}
